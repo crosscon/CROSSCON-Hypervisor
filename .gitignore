@@ -8,5 +8,5 @@ build/*
 !configs/linker.ld
 !configs/example/
 !configs/null/
-.github/*
-.vscode/*
+.github/
+.vscode/

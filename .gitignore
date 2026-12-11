@@ -4,8 +4,9 @@ build/*
 *.elf
 *.bin
 *.d
-configs/*
 !configs/configs.mk
 !configs/linker.ld
 !configs/example/
 !configs/null/
+.github/*
+.vscode/*

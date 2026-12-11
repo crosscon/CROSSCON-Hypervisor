@@ -1,160 +1,167 @@
-## CROSSCON Hypervisor - A Lightweight Hypervisor
+# ManyTEE
 
-![code quality workflow](https://github.com/bao-project/bao-hypervisor/actions/workflows/code-quality.yaml/badge.svg)
-![arm build workflow](https://github.com/bao-project/bao-hypervisor/actions/workflows/build-arm.yaml/badge.svg)
-![riscv build workflow](https://github.com/bao-project/bao-hypervisor/actions/workflows/build-riscv.yaml/badge.svg)
-![rh850 build workflow](https://github.com/bao-project/bao-hypervisor/actions/workflows/build-v850.yaml/badge.svg)
-![tricore build workflow](https://github.com/bao-project/bao-hypervisor/actions/workflows/build-tricore.yaml/badge.svg)
-Here you can find the initial version of the _CROSSCON Hypervisor_:  an Hypervisor developed as part of the [CROSSCON project](https://crosscon.eu/).  The repository contains an overview of the CROSSCON Hypervisor, featuring support for QEMU virt. For detailed description of the CROSSCON Hypervisor, please refer to Section 3.2 on the deliverable [D3.1: CROSSCON Open Security Stack Documentation ‐ Draft.](https://crosscon.eu/library/deliverables). This repository is part of the deliverable D3.2: CROSSCON Open Security Stack - Initial Version.
+ManyTEE is a cross-MCU Trusted Execution Environment (TEE) abstraction layer
+built on MMU-less virtualization. It extends the Bao-based CROSSCON Hypervisor
+to host client software and Trusted OSes in isolated Software-Defined Execution
+Environments (SDEEs), while preserving the TEE interfaces expected by existing
+software.
 
-### Overview
+> [!IMPORTANT]
+> This repository contains a research prototype. It is not a production-ready
+> TEE and should not be used as the sole protection mechanism for deployed
+> systems.
 
-**CROSSCON Hypervisor**, being built upon [Bao](https://github.com/bao-project/bao-hypervisor), is grounded in a lightweight, open-source and static partitioning hypervisor that aims to provide strong isolation and real-time guarantees. Its static partitioning designs targets mixed-criticality systems focusing on isolation for fault-containment and real-time behavior. To implement the static partitioning hypervisor architecture: (i) resources are statically partitioned and assigned at VM instantiation time; (ii) memory is statically assigned using 2-stage translation; (iii) IO is pass-through only; (iv) virtual interrupts are directly mapped to physical ones; and (v) it follows a 1-1 mapping of virtual to physical CPUs (with no need for a scheduler). In addition to the inherited architectural isolation features, CROSSCON Hypervisor also offers microarchitectural-level isolation, implementing mechanisms, such as cache coloring, to maintain the isolation of shared resources such as last‐level caches. However, the static partitioning hypervisor design come with its own set of challenges that limit their applicability in IoT systems. Such limitations encompass (i) the absence of dynamic VM creation and management, and (ii) the incapacity to deliver per‐VM TEE services. These challenges will be addressed by enhancing the static partitioning design of the Bao.
+## Goal
 
+TEE software for microcontrollers is normally tied to the protection and
+transition mechanisms of a particular architecture. TrustZone-M software, for
+example, depends on the SAU/IDAU, Non-Secure Callable entry points and
+Secure/Non-secure transitions. This coupling limits reuse on MCUs that expose
+different isolation mechanisms. In addition, privileged Secure software can
+access both Secure and Non-secure resources, so compromising a Trusted OS may
+give an attacker authority over the rest of the system.
 
-**Dynamic-VM feature:**
-For dynamic VM, the CROSSCON Hypervisor aims to provide multiple VMs executing concurrently on a single CPU. For this, CROSSCON  Hypervisor leverage VM-stack mechanism detailed in D3.1. Additionally, to enable the creation of new VMs during run-time VM execution, VMs need to access to the hypervisor interface that enables them to send a config file to the hypervisor, i.e., through the VM create hypercall. The CROSSCON Hypervisor then parses this file to instantiate the new child VM.  After this, the hypervisor proceeds to instantiate the child VM, while removing all resources, except for the physical CPUs, from the parent VM. This process, illustrated in Figure 1, ensures the integrity and isolation of each VM, crucial for system security.
+ManyTEE's goal is to **decouple Trusted OSes and their services from the MCU
+architecture that hosts them**. It uses an external, privileged virtualization
+layer to:
+
+- enforce each environment's memory, peripheral and interrupt boundaries;
+- host multiple independently isolated Trusted OS instances on one MCU;
+- preserve client-to-service invocation, return and interrupt semantics;
+- preserve standard client-facing interfaces and shared-memory communication;
+- map the same TEE model onto heterogeneous MMU-less MCU architectures.
+
+The Trusted OS remains trusted for the services it provides, but it does not
+enforce the isolation boundary of other SDEEs.
+
+## System architecture
 
 <p align="center">
-    <img src="./imgs/crossconhyp-dynamicvm.drawio.png" width=70% height=70%>
+  <img src="imgs/manytee-system-architecture.png" width="850"
+       alt="ManyTEE system architecture">
 </p>
-<p align="center">Figure 1: Diagram for Dynamic VM creation.<p align="center">
 
-Dynamic VMs require that a CROSSCON Hypervisor driver on the host OS interacts with the CROSSCON Hypervisor through the CROSSCON Hypervisor hypervisor call interface. This interface serves three main objectives: VM Creation, VM Destruction, and VM Invocation. For more detailed explanation refer to D3.1.
+<p align="center"><em>
+Figure 1 — ManyTEE architecture and an example SDEE configuration. The faded
+RH850/U2A and AURIX TC4Dx columns are prospective ManyTEE ports.
+</em></p>
 
-**Per-VM TEE feature:**
+ManyTEE divides the system into two SDEE roles:
 
-For Per-VM TEE feature, the CROSSCON Hypervisor aims to host trusted OSes, that typically rely on TEE technologies, within a VM. In addition, this features allows moving from a single trusted OS in the secure world to multiple trusted OS VMs running in the normal world. Similar to the Dynamic-VM feature, for per-VM TEE support, CROSSCON Hypervisor requires VM-stack mechanism to link/bind a GPOS VM to a Trusted OS. Figure 2 illustrates how the system establishes per VM TEEs. At boot-time the hypervisor reads the configuration file to establishe multiple GPOS/Trusted OS pairs.
+- **client SDEEs (cSDEEs)** host bare-metal applications or an RTOS and its
+  applications;
+- **service-provider SDEEs (sSDEEs)** host a Trusted OS and its Trusted
+  Applications (TAs).
 
-<p align="center">
-    <img src="./imgs/crossconhyp-pervmtee.drawio.png" width=70% height=70%>
-</p>
-<p align="center">Figure 2: Per VM TEEs.<p align="center">
+SDEEs are connected in statically configured parent-child hierarchies. A client
+may invoke only ancestor service providers in its own hierarchy. Private memory
+remains inaccessible across SDEE boundaries, while explicitly configured
+shared-memory channels carry service parameters and results.
 
+At runtime, the Event Gateway receives calls, interrupts and aborts. The TEE
+Semantics Handler coordinates service invocation and return, while the Generic
+Event Handler processes conventional virtualization events. Platform-specific
+core mechanisms implement SDEE stacking, scheduling, memory protection and
+interrupt delivery.
 
-During the CROSSCON project, OP-TEE has been integrated with CROSSCON Hypervisor to execute within VMs in both Arm and RISC-V. This feature enhances security by enabling per-VM TEE services and splitting a single TEE system into multiple isolated TEEs. For more detailed explanation about this process refer to D3.1.
+## Implemented and evaluated platforms
 
-**NOTE**: This is work in progress! Don't expect things to be complete. Use at your own risk.
+The paper evaluates single-core configurations on the following targets:
 
+| Target | Execution model | Isolation and interrupts |
+| --- | --- | --- |
+| NXP LPC55S69, Arm Cortex-M33 (Armv8-M) | ManyTEE in privileged Secure state; SDEEs in Non-secure state | SAU/MPU and NVIC |
+| Renesas RZ/T2M, Arm Cortex-R52 (Armv8-R) | ManyTEE at EL2; SDEEs at EL1/EL0 | EL2/EL1 MPU and GIC |
+| Digilent Genesys 2, 32-bit CVA6 (RISC-V) | ManyTEE in HS-mode; SDEEs in VS/VU-mode | SPMP and AIA (IMSIC + APLIC), with OpenSBI v1.3 |
 
-Supported Platforms
--------------------
+The same FreeRTOS client and mTower TAs (HOTP, AES and BitcoinWallet) were
+exercised through the GlobalPlatform interface on all three platforms. The
+paper also evaluates two isolated mTower providers serving one client,
+service-transition and interrupt latency, memory cost, and the confinement of
+reported MCU TEE vulnerabilities.
 
-The full list of supported (and work in progress)
-platforms is presented below:
+## Setups in this repository
 
-**Armv8-A AArch64**
-- [x] Xilinx Zynq UltraScale+ MPSoC ZCU102/4
-- [ ] Ultra96 Zynq UltraScale+ ZU3EG
-- [ ] NXP MCIMX8QM-CPU
-- [ ] NVIDIA Jetson TX2
-- [ ] 96Boards HiKey 960
-- [x] Raspberry Pi 4
-- [x] QEMU virt
-<<<<<<< HEAD
-- [x] Arm Fixed Virtual Platforms
-- [x] Toradex Verdin iMX8M Plus (w/ Dahlia Carrier Board)
-- [x] NXP S32G3
-=======
-- [ ] Arm Fixed Virtual Platforms
-- [ ] Toradex Verdin iMX8M Plus (w/ Dahlia Carrier Board)
-- [ ] BeagleBone AI-64
-- [ ] NXP MCIMX8M-EVK
-- [ ] 96Boards ROCK960
->>>>>>> b0b2808 (Rebase with up-to-date Bao)
+The configuration files define each SDEE hierarchy, image location, private
+memory and MMIO regions, interrupts, and shared-memory channels. The following
+setups correspond to the main experiments described in the paper:
 
-**Armv7-A / Armv8-A AArch32**
-- [ ] Arm Fixed Virtual Platforms
-- [ ] QEMU virt
+| Purpose | Armv8-M / LPC55S69 | Armv8-R / RZ/T2M |
+| --- | --- | --- |
+| One mTower sSDEE with a FreeRTOS cSDEE | [`pervmtee-m`](configs/pervmtee-m/config.c) | [`pervmtee-r`](configs/pervmtee-r/config.c) |
+| Two mTower sSDEEs in one client hierarchy | [`dual-pervmtee-m`](configs/dual-pervmtee-m/config.c) | [`dual-pervmtee-r`](configs/dual-pervmtee-r/config.c) |
+| HOTP end-to-end macrobenchmark | [`pervmtee-m_marcobenchmark`](configs/pervmtee-m_marcobenchmark/config.c) | [`pervmtee-r_marcobenchmark`](configs/pervmtee-r_marcobenchmark/config.c) |
+| SDEE context-switch benchmark | [`eval_three_bare_pervmtee-m_contextswitch`](configs/eval_three_bare_pervmtee-m_contextswitch/config.c) | [`eval_three_bare_pervmtee-r_contextswitch`](configs/eval_three_bare_pervmtee-r_contextswitch/config.c) |
+| Interrupt-latency benchmark | [`eval_dual_pervmtee_intlat`](configs/eval_dual_pervmtee_intlat/config.c) | [`eval_pervmtee-rzt2m_intlat`](configs/eval_pervmtee-rzt2m_intlat/config.c) |
 
-**Armv8-R AArch64**
-- [ ] Arm Fixed Virtual Platforms
+Additional bring-up configurations are available under [`configs/`](configs/).
+The CVA6 platform backend is present under
+[`src/platform/cva6-spmp/`](src/platform/cva6-spmp/), but this checkout does not
+contain the RISC-V experiment configuration files used for the paper. The table
+above therefore links only to setups that are available here.
 
-**Armv8-R AArch32**
-<<<<<<< HEAD
-- [x] Arm Fixed Virtual Platforms
-- [x] Arm MPS3-AN536
-- [x] Semidrive E3650
-- [x] NXP S32Z270
-=======
-- [ ] Arm Fixed Virtual Platforms
-- [ ] NXP S32Z/E
->>>>>>> b0b2808 (Rebase with up-to-date Bao)
-- [ ] Renesas RZT2M
+## Building ManyTEE
 
-**RISC-V RV64**
-- [x] QEMU virt 
-- [ ] Rocket w/ H-extension 
-- [x] CVA6 w/ H-extension 
+The build requires GNU Make, a host GCC compiler and a suitable cross compiler.
+Select both a platform and one of the configurations above. For example, with
+an Arm GNU embedded toolchain available in `PATH`:
 
-**RISC-V RV32**
-- [x] QEMU virt
+```sh
+# Armv8-M: mTower + FreeRTOS
+make PLATFORM=lpc55s69 \
+     CONFIG=pervmtee-m \
+     CROSS_COMPILE=arm-none-eabi-
 
-**Infineon Tricore 1.8**
-- [x] TC4x Communication Board
+# Armv8-R: mTower + FreeRTOS
+make PLATFORM=rzt2m \
+     CONFIG=pervmtee-r \
+     CROSS_COMPILE=arm-none-eabi-
+```
 
-**Renesas RH850**
-- [x] RH850 U2A16
+Build products are written to `bin/<platform>/<configuration>/`, including
+`ManyTEE.elf`, `ManyTEE.bin`, a disassembly and an ELF metadata dump.
+Use the corresponding `CONFIG` name to build another setup.
 
+The configurations use `VM_IMAGE_LOADED(...)`: the mTower, FreeRTOS and
+bare-metal guest images are built separately and must be loaded at the physical
+addresses declared in the selected [`config.c`](configs/pervmtee-m/config.c).
+Board initialization, image placement and flashing therefore depend on the
+selected hardware setup and debugger/loader.
 
+## Repository layout
 
-Demos
-------------
+- [`src/core/`](src/core/) — architecture-independent ManyTEE and hypervisor
+  mechanisms;
+- [`src/arch/`](src/arch/) — architecture-specific context, protection and
+  interrupt support;
+- [`src/platform/`](src/platform/) — board and SoC ports;
+- [`src/sdees/`](src/sdees/) — SDEE handlers and TEE semantic adapters;
+- [`configs/`](configs/) — SDEE hierarchies and experiment configurations;
+- root-level `Test*.gdb` files — debugger scripts used during board experiments.
 
-Please refer to [the example demos](https://github.com/crosscon/CROSSCON-Hypervisor-and-TEE-Isolation-Demos).
+## Security scope and limitations
 
+ManyTEE assumes that its privileged layer, platform firmware, boot-time
+configuration and hardware enforcement are authentic and correct. It can block
+or confine accesses outside a compromised SDEE's assigned resources, but it
+does not repair vulnerabilities inside a Trusted OS or prevent an authorized
+service from leaking its own secrets. Physical attacks, microarchitectural side
+channels and denial-of-service attacks are outside the stated threat model. A
+service provider that never returns can still block its dependent client,
+although independently scheduled client hierarchies continue to run.
 
+## Paper
 
-References
-------------
+This implementation is described in **“ManyTEE: Decoupling Trusted Execution
+Environments from Microcontroller Architectures.”** Please use the publication's
+final bibliographic metadata when citing the work.
 
-1. José Martins, Adriano Tavares, Marco Solieri, Marko Bertogna, and Sandro Pinto.
-"**Bao: A Lightweight Static Partitioning Hypervisor for Modern Multi-Core Embedded
-Systems**". In Workshop on Next Generation Real-Time Embedded Systems (NG-RES 2020).
-Schloss Dagstuhl-Leibniz-Zentrum für Informatik. 2020.
-https://drops.dagstuhl.de/opus/volltexte/2020/11779/
+## Origins, license and acknowledgement
 
-2. José Martins and Sandro Pinto. "**Bao: a modern lightweight embedded hypervisor**".
-In Proceedings of the Embedded World Conference, Nuremberg, Germany, 2020.
+ManyTEE is built on Bao v2.0.0 and the
+[CROSSCON Hypervisor](https://github.com/crosscon/CROSSCON-Hypervisor). See
+[`LICENSE`](LICENSE) for licensing information.
 
-3. José Martins and Sandro Pinto. "**Static Partitioning Virtualization on RISC-V**".
-In RISC-V Summit, virtual, 2020. https://www.youtube.com/watch?v=yuxMn4ZApEM
-
-4. Bruno Sá, José Martins and Sandro Pinto. "**A First Look at RISC-V Virtualization from an Embedded Systems Perspective**".
-In IEEE Transactions on Computers, doi: 10.1109/TC.2021.3124320.
-
-5. Samuel Pereira, João Sousa, Sandro Pinto, José Martins, David Cerdeira "**Bao-Enclave: Virtualization-based Enclaves for Arm**.
-In https://arxiv.org/abs/2209.05572
-
-6. José Martins and Sandro Pinto. "**Shedding Light on Static Partitioning Hypervisors for Arm-based Mixed-Criticality Systems**".
-In RTAS 2023, San Antonio, Texas, 2023. https://arxiv.org/abs/2303.11186
-
-7. José Martins and Sandro Pinto. "**Porting of a Static Partitioning Hypervisor to Arm’s Cortex-R52**"
-In Embedded Open Source Summit 2023, Prague, Czech Republic, 2023. https://www.youtube.com/watch?v=GmeOikZJRas
-
-8. David Cerdeira and José Martins. "**"Hello 'Bao' World" Tutorial**"
-In Bao Half-Day, Virtual Workshop, 2023. https://www.youtube.com/watch?v=6c8_MG-OHYo
-
-9. João Peixoto, José Martins, David Cerdeira and Sandro Pinto. "**BiRtIO: VirtIO for Real-Time Network Interface Sharing on the Bao Hypervisor**"
-In IEEE Access, 2024. https://ieeexplore.ieee.org/document/10781314
-
-### Community Resources
-
-Project website:
-- [https://crosscon.eu/](https://crosscon.eu/)
-
-Source code:
-- [https://github.com/crossconhyp-project/crossconhyp-hypervisor.git](https://github.com/crossconhyp-project/crossconhyp-hypervisor.git)
-- [git@github.com](mailto:git@github.com):crossconhyp-project/crossconhyp-hypervisor.git
-
-
-## License
-
-See LICENSE file.
-
-### Acknowledgments
-The work presented in this repository is part of the [CROSSCON project](https://crosscon.eu/) that received funding from the European Union’s Horizon Europe research and innovation programme under grant agreement No 101070537.
-
-[![](https://camo.githubusercontent.com/de8763a5a302b59dde046459283cfad6b985da63dc38e220385e9e339d991bcf/68747470733a2f2f63726f7373636f6e2e65752f73697465732f63726f7373636f6e2f7468656d65732f63726f7373636f6e2f696d616765732f65752e737667)](https://camo.githubusercontent.com/de8763a5a302b59dde046459283cfad6b985da63dc38e220385e9e339d991bcf/68747470733a2f2f63726f7373636f6e2e65752f73697465732f63726f7373636f6e2f7468656d65732f63726f7373636f6e2f696d616765732f65752e737667)
-
-[![](https://camo.githubusercontent.com/7a17468e4cb9149ee035eb5a0b98e4675563a46e9402d7eb8ab0a08e32ce0e14/68747470733a2f2f63726f7373636f6e2e65752f73697465732f63726f7373636f6e2f66696c65732f7075626c69632f7374796c65732f6c617267655f313038305f2f7075626c69632f636f6e74656e742d696d616765732f6d656469612f323032332f63726f7373636f6e5f6c6f676f2e706e673f69746f6b3d4c554833656a7a4f)](https://camo.githubusercontent.com/7a17468e4cb9149ee035eb5a0b98e4675563a46e9402d7eb8ab0a08e32ce0e14/68747470733a2f2f63726f7373636f6e2e65752f73697465732f63726f7373636f6e2f66696c65732f7075626c69632f7374796c65732f6c617267655f313038305f2f7075626c69632f636f6e74656e742d696d616765732f6d656469612f323032332f63726f7373636f6e5f6c6f676f2e706e673f69746f6b3d4c554833656a7a4f)
+This work was developed as part of the
+[CROSSCON project](https://crosscon.eu/), funded by the European Union's Horizon
+Europe research and innovation programme under grant agreement No. 101070537.

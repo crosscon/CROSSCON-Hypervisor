@@ -3,7 +3,7 @@
 
 SHELL:=bash
 
-PROJECT_NAME:=crossconhyp
+PROJECT_NAME:=ManyTEE
 
 # Helper functions
 
@@ -47,8 +47,8 @@ endif
 HOST_CC:=gcc
 
 #Makefile arguments and default values
-DEBUG:=y
-OPTIMIZATIONS:=0
+DEBUG:=n
+OPTIMIZATIONS:=2
 CONFIG=
 DYN_CONFIG=
 PLATFORM=

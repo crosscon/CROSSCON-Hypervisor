@@ -14,6 +14,16 @@
 #include <console.h>
 #include <util.h>
 
+#define CROSSCONHYP_BENCHMARK_SILENT 1
+
+#if CROSSCONHYP_BENCHMARK_SILENT
+#define INFO(...)    ((void)0)
+#define WARNING(...) ((void)0)
+#define ERROR(...)                 \
+    do {                           \
+        while (true) { };          \
+    } while (false);
+#else
 #define INFO(...)    console_printk("CROSSCONHYP INFO: " __VA_ARGS__);
 
 #define WARNING(...) console_printk("CROSSCONHYP WARNING: " __VA_ARGS__);
@@ -23,6 +33,7 @@
         console_printk("CROSSCONHYP ERROR: " __VA_ARGS__); \
         while (true) { };                          \
     } while (false);
+#endif
 
 void init(cpuid_t cpu_id);
 

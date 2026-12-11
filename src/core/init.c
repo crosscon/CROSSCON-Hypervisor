@@ -30,8 +30,8 @@ void init(cpuid_t cpu_id)
 
     platform_init();
 
+#if !CROSSCONHYP_BENCHMARK_SILENT
     console_init();
-
     if (cpu_is_master()) {
         console_printk("   _____ _____   ____   _____ _____  _____ ____  _   _ \n");
         console_printk("  / ____|  __ \\ / __ \\ / ____/ ____|/ ____/ __ \\| \\ | |\n");
@@ -50,6 +50,7 @@ void init(cpuid_t cpu_id)
         console_printk("Bao version: 2.0.0\n");
         console_printk("\n");
     }
+#endif
 
     interrupts_init();
 

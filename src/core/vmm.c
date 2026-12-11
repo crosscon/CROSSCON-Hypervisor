@@ -426,20 +426,17 @@ void vmm_init()
     remio_init();
 
     if (cpu_is_master()) {
-            for (size_t j = 0; j < config.vmlist_size; j++) {
-                vm_assign[j].lock = SPINLOCK_INITVAL;
-                cpu_sync_init(&vm_assign[j].root_sync, config.vmlist[j]->platform.cpu_num);
-                for (size_t i = 0; i < config.vmlist[j]->children_num; i++) {
-                    cpu_sync_init(&vm_assign[j+i+1].root_sync, config.vmlist[j]->children[i]->platform.cpu_num);
-                    //added because of the grandchildren of the vm
-                    for (size_t z = 0; z < config.vmlist[j]->children[i]->children_num; z++) {
-                        cpu_sync_init(&vm_assign[j+i+z+2].root_sync, config.vmlist[j]->children[i]->children[z]->platform.cpu_num);
-                    }
-                }
-            }
-            objpool_init(&nodes_pool);
-            vmm_allocate_vmids();
-            vmm_assign_vcpus();
+        vmm_allocate_vmids();
+
+        for (vmid_t vm_id = 0; vm_id < CONFIG_VM_NUM; vm_id++) {
+            struct vm_config* vm_config = vm_config_by_id_table[vm_id];
+
+            vm_assign[vm_id].lock = SPINLOCK_INITVAL;
+            cpu_sync_init(&vm_assign[vm_id].root_sync, vm_config->platform.cpu_num);
+        }
+
+        objpool_init(&nodes_pool);
+        vmm_assign_vcpus();
     }
 
     cpu_sync_barrier(&cpu_glb_sync);

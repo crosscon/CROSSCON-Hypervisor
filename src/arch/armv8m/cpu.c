@@ -15,6 +15,16 @@ void cpu_arch_init(cpuid_t cpuid, paddr_t load_addr)
 {
     UNUSED_ARG(cpuid);
     UNUSED_ARG(load_addr);
+
+    volatile uint32_t* demcr = (volatile uint32_t*)0xe000edfcUL;
+    volatile uint32_t* dwt_lar = (volatile uint32_t*)0xe0001fb0UL;
+    volatile uint32_t* dwt_ctrl = (volatile uint32_t*)0xe0001000UL;
+    volatile uint32_t* dwt_cyccnt = (volatile uint32_t*)0xe0001004UL;
+
+    *demcr |= 0x01000000UL;
+    *dwt_lar = 0xc5acce55UL;
+    *dwt_cyccnt = 0;
+    *dwt_ctrl = (*dwt_ctrl & ~(1UL << 23)) | 1UL;
 }
 
 void cpu_arch_standby()

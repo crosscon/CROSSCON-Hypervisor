@@ -1,7 +1,7 @@
 # ManyTEE
 
 ManyTEE is a cross-MCU Trusted Execution Environment (TEE) abstraction layer
-built on MMU-less virtualization. It extends the Bao-based CROSSCON Hypervisor
+built on MMU-less virtualization. It extends the Bao-based Hypervisor
 to host client software and Trusted OSes in isolated Software-Defined Execution
 Environments (SDEEs), while preserving the TEE interfaces expected by existing
 software.
@@ -155,13 +155,3 @@ although independently scheduled client hierarchies continue to run.
 This implementation is described in **“ManyTEE: Decoupling Trusted Execution
 Environments from Microcontroller Architectures.”** Please use the publication's
 final bibliographic metadata when citing the work.
-
-## Origins, license and acknowledgement
-
-ManyTEE is built on Bao v2.0.0 and the
-[CROSSCON Hypervisor](https://github.com/crosscon/CROSSCON-Hypervisor). See
-[`LICENSE`](LICENSE) for licensing information.
-
-This work was developed as part of the
-[CROSSCON project](https://crosscon.eu/), funded by the European Union's Horizon
-Europe research and innovation programme under grant agreement No. 101070537.
